@@ -4,6 +4,7 @@ use crate::level::Level;
 use crate::levels::LEVELS;
 use crate::math::Rect;
 use crate::mechanisms::evaluate_mechanisms;
+use crate::particles::ParticleSystem;
 use crate::player::Player;
 
 /// Fixed 60 Hz simulation timestep for deterministic echo playback.
@@ -29,6 +30,7 @@ pub struct GameWorld {
     pub player: Player,
     pub current_recording: Recording,
     pub echoes: Vec<Echo>,
+    pub particles: ParticleSystem,
     pub next_echo_id: usize,
     pub total_loops_used: usize,
     pub level_loops_used: usize,
@@ -61,6 +63,7 @@ impl GameWorld {
         self.player = Player::new(spawn);
         self.current_recording = Recording::with_capacity(max_ticks);
         self.echoes.clear();
+        self.particles.clear();
         self.next_echo_id = 1;
         self.level_loops_used = 1;
         self.screen = GameScreen::Playing;
@@ -98,6 +101,7 @@ impl GameWorld {
             player: Player::new(spawn),
             current_recording: Recording::with_capacity(max_ticks),
             echoes: Vec::new(),
+            particles: ParticleSystem::default(),
             next_echo_id: 1,
             total_loops_used: 1,
             level_loops_used: 1,
@@ -125,6 +129,7 @@ impl GameWorld {
     /// Advances the simulation by exactly one fixed 60 Hz tick.
     pub fn step(&mut self, input: InputState) {
         self.elapsed_visual += FIXED_DT;
+        self.particles.update(FIXED_DT);
         if self.screen != GameScreen::Playing {
             return;
         }
@@ -157,8 +162,26 @@ impl GameWorld {
             .collect();
 
         // Move the live player against static tilemap walls and closed doors
+        let prev_pos = self.player.pos;
         self.player
             .move_and_collide(input, FIXED_DT, &self.level.map, &closed_doors);
+
+        if self.tick % 3 == 0 && self.player.pos.distance_to(prev_pos) > 0.25 {
+            self.particles
+                .spawn_trail(self.player.pos, 5.0, 0.28, (0.20, 0.92, 1.0, 0.45));
+        }
+        if self.tick % 5 == 0 {
+            for echo in &self.echoes {
+                if echo.active && !echo.holding_final {
+                    let color = match echo.color_index % 3 {
+                        0 => (0.95, 0.35, 0.85, 0.32),
+                        1 => (0.65, 0.45, 1.0, 0.32),
+                        _ => (1.0, 0.72, 0.22, 0.32),
+                    };
+                    self.particles.spawn_trail(echo.pos, 4.0, 0.24, color);
+                }
+            }
+        }
 
         // Re-evaluate plates after live player movement so visuals match this tick
         self.refresh_mechanisms();
@@ -172,6 +195,13 @@ impl GameWorld {
 
         // Check exit portal victory condition
         if self.level.portal.reached_by(player_bounds) {
+            self.particles.spawn_burst(
+                self.level.portal.rect.center(),
+                24,
+                190.0,
+                5.0,
+                (0.25, 1.0, 0.65, 0.95),
+            );
             self.screen = if self.current_level_idx + 1 >= LEVELS.len() {
                 GameScreen::AllComplete
             } else {
@@ -210,6 +240,7 @@ impl GameWorld {
         self.player.reset_to(self.level.spawn);
         self.current_recording.clear();
         self.echoes.clear();
+        self.particles.clear();
         self.next_echo_id = 1;
         self.level_loops_used = 1;
         self.screen = GameScreen::Playing;
@@ -240,6 +271,8 @@ impl GameWorld {
     /// Saves the current player run as a new ghost echo (evicting the oldest
     /// when `max_echoes` is reached) and restarts the loop timer at tick 0.
     fn commit_recording_and_rewind(&mut self) {
+        self.particles
+            .spawn_burst(self.player.pos, 14, 130.0, 4.0, (0.55, 0.75, 1.0, 0.85));
         let finished = std::mem::replace(
             &mut self.current_recording,
             Recording::with_capacity(self.max_ticks),
@@ -267,6 +300,8 @@ impl GameWorld {
 
     /// Discards the failed run without removing existing echoes so laser deaths stay forgiving.
     fn on_player_killed(&mut self) {
+        self.particles
+            .spawn_burst(self.player.pos, 20, 175.0, 4.5, (1.0, 0.24, 0.36, 0.95));
         self.deaths += 1;
         self.tick = 0;
         self.current_recording.clear();

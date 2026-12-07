@@ -9,6 +9,7 @@ pub mod level;
 pub mod levels;
 pub mod math;
 pub mod mechanisms;
+pub mod particles;
 pub mod player;
 pub mod tile;
 pub mod world;
