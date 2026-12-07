@@ -31,6 +31,7 @@ pub struct GameWorld {
     pub next_echo_id: usize,
     pub total_loops_used: usize,
     pub level_loops_used: usize,
+    pub deaths: usize,
     pub elapsed_visual: f32,
 }
 
@@ -50,6 +51,7 @@ impl GameWorld {
             next_echo_id: 1,
             total_loops_used: 1,
             level_loops_used: 1,
+            deaths: 0,
             elapsed_visual: 0.0,
         }
     }
@@ -95,12 +97,34 @@ impl GameWorld {
         // Evaluate pressure plates using echo + current player positions
         self.refresh_mechanisms();
 
-        // Move the live player against static tilemap walls
+        // Collect closed doors as dynamic solid obstacles
+        let closed_doors: Vec<Rect> = self
+            .level
+            .doors
+            .iter()
+            .filter(|d| !d.is_open)
+            .map(|d| d.rect)
+            .collect();
+
+        // Move the live player against static tilemap walls and closed doors
         self.player
-            .move_and_collide(input, FIXED_DT, &self.level.map, &[]);
+            .move_and_collide(input, FIXED_DT, &self.level.map, &closed_doors);
 
         // Re-evaluate plates after live player movement so visuals match this tick
         self.refresh_mechanisms();
+
+        // Check active laser hazards — restart only the live attempt (preserve echoes)
+        let player_bounds = self.player.bounds();
+        if self.level.lasers.iter().any(|l| l.hits(player_bounds)) {
+            self.on_player_killed();
+            return;
+        }
+
+        // Check exit portal victory condition
+        if self.level.portal.reached_by(player_bounds) {
+            self.screen = GameScreen::LevelComplete;
+            return;
+        }
 
         // Record player transform for future echo playback
         self.current_recording.push(FrameSample {
@@ -184,5 +208,18 @@ impl GameWorld {
         }
         self.level_loops_used += 1;
         self.total_loops_used += 1;
+        self.refresh_mechanisms();
+    }
+
+    /// Discards the failed run without removing existing echoes so laser deaths stay forgiving.
+    fn on_player_killed(&mut self) {
+        self.deaths += 1;
+        self.tick = 0;
+        self.current_recording.clear();
+        self.player.reset_to(self.level.spawn);
+        for echo in &mut self.echoes {
+            echo.sync_to_tick(0);
+        }
+        self.refresh_mechanisms();
     }
 }
