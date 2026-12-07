@@ -239,9 +239,90 @@ pub fn draw_mechanisms(world: &GameWorld, ox: f32, oy: f32) {
     draw_circle(px, py, 5.0, portal_col);
 }
 
+fn echo_color(color_index: usize) -> Color {
+    match color_index % 3 {
+        0 => Color::new(0.95, 0.35, 0.85, 1.0), // Magenta
+        1 => Color::new(0.65, 0.45, 1.0, 1.0),  // Violet
+        _ => Color::new(1.0, 0.72, 0.22, 1.0),  // Amber
+    }
+}
+
+pub fn draw_particles(world: &GameWorld, ox: f32, oy: f32) {
+    for p in &world.particles.items {
+        let ratio = p.alpha_ratio();
+        let (r, g, b, a) = p.color;
+        let col = Color::new(r, g, b, a * ratio);
+        draw_circle(ox + p.pos.x, oy + p.pos.y, p.radius * ratio.max(0.25), col);
+    }
+}
+
+pub fn draw_echoes(world: &GameWorld, ox: f32, oy: f32) {
+    for (slot, echo) in world.echoes.iter().enumerate() {
+        if !echo.active {
+            continue;
+        }
+        let c = echo_color(echo.color_index);
+        let x = ox + echo.pos.x;
+        let y = oy + echo.pos.y;
+        let half = echo.size * 0.5;
+
+        // Soft holographic halo
+        draw_circle(x, y, half + 6.0, Color::new(c.r, c.g, c.b, 0.16));
+        draw_rectangle(
+            x - half,
+            y - half,
+            echo.size,
+            echo.size,
+            Color::new(c.r, c.g, c.b, 0.42),
+        );
+        draw_rectangle_lines(
+            x - half,
+            y - half,
+            echo.size,
+            echo.size,
+            2.0,
+            Color::new(c.r, c.g, c.b, 0.92),
+        );
+
+        // Anchor ring when holding its final recorded position after early rewind
+        if echo.holding_final {
+            draw_circle_lines(x, y, half + 4.0, 1.2, Color::new(1.0, 1.0, 1.0, 0.45));
+        }
+
+        // Number badge (#1, #2, #3)
+        let label = format!("#{}", slot + 1);
+        draw_text(&label, x - 9.0, y + 5.0, 16.0, WHITE);
+    }
+}
+
+pub fn draw_player(world: &GameWorld, ox: f32, oy: f32) {
+    if !world.player.alive {
+        return;
+    }
+    let p = &world.player;
+    let x = ox + p.pos.x;
+    let y = oy + p.pos.y;
+    let half = p.size * 0.5;
+    let cyan = Color::new(0.20, 0.94, 1.0, 1.0);
+
+    // Outer neon bloom
+    draw_circle(x, y, half + 9.0, Color::new(cyan.r, cyan.g, cyan.b, 0.18));
+    draw_rectangle(x - half, y - half, p.size, p.size, Color::new(0.08, 0.60, 0.78, 1.0));
+    draw_rectangle(x - half + 4.0, y - half + 4.0, p.size - 8.0, p.size - 8.0, cyan);
+    draw_rectangle_lines(x - half, y - half, p.size, p.size, 2.0, WHITE);
+
+    // Directional visor dot
+    let vx = x + p.facing.x * 7.0;
+    let vy = y + p.facing.y * 7.0;
+    draw_circle(vx, vy, 3.2, BG_COLOR);
+}
+
 pub fn draw_world(world: &GameWorld) {
     clear_background(BG_COLOR);
     let (ox, oy) = map_origin(&world.level.map);
     draw_tilemap(world, ox, oy);
     draw_mechanisms(world, ox, oy);
+    draw_particles(world, ox, oy);
+    draw_echoes(world, ox, oy);
+    draw_player(world, ox, oy);
 }
