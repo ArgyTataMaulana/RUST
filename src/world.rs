@@ -1,4 +1,5 @@
-use crate::echo::{Echo, Recording};
+use crate::echo::{Echo, FrameSample, Recording};
+use crate::input::InputState;
 use crate::level::Level;
 use crate::player::Player;
 
@@ -65,5 +66,30 @@ impl GameWorld {
             GameScreen::Paused => GameScreen::Playing,
             other => other,
         };
+    }
+
+    /// Advances the simulation by exactly one fixed 60 Hz tick.
+    pub fn step(&mut self, input: InputState) {
+        self.elapsed_visual += FIXED_DT;
+        if self.screen != GameScreen::Playing {
+            return;
+        }
+
+        // Sync existing echoes to the current loop tick
+        for echo in &mut self.echoes {
+            echo.sync_to_tick(self.tick);
+        }
+
+        // Move the live player against static tilemap walls
+        self.player
+            .move_and_collide(input, FIXED_DT, &self.level.map, &[]);
+
+        // Record player transform for future echo playback
+        self.current_recording.push(FrameSample {
+            pos: self.player.pos,
+            facing: self.player.facing,
+        });
+
+        self.tick += 1;
     }
 }
