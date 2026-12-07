@@ -2,3 +2,5 @@
 //!
 //! All game logic is intentionally decoupled from rendering so it can be
 //! tested deterministically without creating a window.
+
+pub mod math;
