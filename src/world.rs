@@ -75,6 +75,16 @@ impl GameWorld {
             return;
         }
 
+        if input.reset_pressed {
+            self.reset_level();
+            return;
+        }
+
+        if input.rewind_pressed && self.tick > 0 {
+            self.trigger_rewind();
+            return;
+        }
+
         // Sync existing echoes to the current loop tick
         for echo in &mut self.echoes {
             echo.sync_to_tick(self.tick);
@@ -95,6 +105,28 @@ impl GameWorld {
         if self.tick >= self.max_ticks {
             self.commit_recording_and_rewind();
         }
+    }
+
+    /// Manually locks in the current run as an echo and rewinds to tick 0.
+    pub fn trigger_rewind(&mut self) {
+        if self.current_recording.is_empty() {
+            self.current_recording.push(FrameSample {
+                pos: self.player.pos,
+                facing: self.player.facing,
+            });
+        }
+        self.commit_recording_and_rewind();
+    }
+
+    /// Clears all recorded echoes and restarts the active level from loop 1.
+    pub fn reset_level(&mut self) {
+        self.tick = 0;
+        self.player.reset_to(self.level.spawn);
+        self.current_recording.clear();
+        self.echoes.clear();
+        self.next_echo_id = 1;
+        self.level_loops_used = 1;
+        self.screen = GameScreen::Playing;
     }
 
     /// Saves the current player run as a new ghost echo (evicting the oldest
