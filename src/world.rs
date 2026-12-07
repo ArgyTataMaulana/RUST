@@ -91,5 +91,36 @@ impl GameWorld {
         });
 
         self.tick += 1;
+
+        if self.tick >= self.max_ticks {
+            self.commit_recording_and_rewind();
+        }
+    }
+
+    /// Saves the current player run as a new ghost echo (evicting the oldest
+    /// when `max_echoes` is reached) and restarts the loop timer at tick 0.
+    fn commit_recording_and_rewind(&mut self) {
+        let finished = std::mem::replace(
+            &mut self.current_recording,
+            Recording::with_capacity(self.max_ticks),
+        );
+
+        if !finished.is_empty() && self.level.max_echoes > 0 {
+            if self.echoes.len() >= self.level.max_echoes {
+                self.echoes.remove(0);
+            }
+            let id = self.next_echo_id;
+            self.next_echo_id += 1;
+            let color_index = (id - 1) % 3;
+            self.echoes.push(Echo::new(id, color_index, finished));
+        }
+
+        self.tick = 0;
+        self.player.reset_to(self.level.spawn);
+        for echo in &mut self.echoes {
+            echo.sync_to_tick(0);
+        }
+        self.level_loops_used += 1;
+        self.total_loops_used += 1;
     }
 }
