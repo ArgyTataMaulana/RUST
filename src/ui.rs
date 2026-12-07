@@ -1,4 +1,4 @@
-use echo_loop::world::GameWorld;
+use echo_loop::world::{GameScreen, GameWorld};
 use macroquad::prelude::*;
 
 const PANEL_BG: Color = Color::new(0.055, 0.078, 0.133, 0.96);
@@ -91,6 +91,105 @@ pub fn draw_hud(world: &GameWorld) {
     );
 }
 
+fn draw_modal_card(title: &str, subtitle: &str, accent: Color, lines: &[String], footer: &str) {
+    let w = screen_width();
+    let h = screen_height();
+    draw_rectangle(0.0, 0.0, w, h, Color::new(0.02, 0.03, 0.07, 0.78));
+
+    let card_w = 540.0;
+    let card_h = 260.0 + lines.len() as f32 * 26.0;
+    let cx = (w - card_w) * 0.5;
+    let cy = (h - card_h) * 0.5;
+
+    draw_rectangle(cx - 4.0, cy - 4.0, card_w + 8.0, card_h + 8.0, Color::new(accent.r, accent.g, accent.b, 0.16));
+    draw_rectangle(cx, cy, card_w, card_h, PANEL_BG);
+    draw_rectangle_lines(cx, cy, card_w, card_h, 2.0, accent);
+
+    draw_centered_text(title, cy + 68.0, 46.0, accent);
+    draw_centered_text(subtitle, cy + 104.0, 19.0, TEXT_MUTED);
+    draw_line(cx + 46.0, cy + 124.0, cx + card_w - 46.0, cy + 124.0, 1.0, PANEL_BORDER);
+
+    for (i, line) in lines.iter().enumerate() {
+        draw_centered_text(line, cy + 162.0 + i as f32 * 28.0, 18.0, WHITE);
+    }
+
+    draw_centered_text(footer, cy + card_h - 32.0, 19.0, accent);
+}
+
 pub fn draw_ui(world: &GameWorld) {
     draw_hud(world);
+
+    let blink = (world.elapsed_visual * 3.2).sin() > -0.25;
+
+    match world.screen {
+        GameScreen::Playing => {}
+        GameScreen::Title => {
+            let lines = vec![
+                "Cooperate with past ghost clones of yourself.".to_string(),
+                "Move with WASD or Arrow keys.".to_string(),
+                "Press SPACE to lock an Echo and rewind early.".to_string(),
+                "Hold pressure plates to open doors & disable lasers.".to_string(),
+            ];
+            let footer = if blink { "PRESS [ENTER] TO START" } else { "" };
+            draw_modal_card(
+                "ECHO-LOOP",
+                "2D TIME-CLONE PUZZLE GAME  |  6 LEVELS",
+                CYAN,
+                &lines,
+                footer,
+            );
+        }
+        GameScreen::Paused => {
+            let lines = vec![
+                format!("Current Level: {}", world.level.name),
+                "[ESC] or [ENTER] to Resume".to_string(),
+                "[R] to Reset All Echoes".to_string(),
+            ];
+            draw_modal_card(
+                "PAUSED",
+                "TIMELINE FROZEN",
+                Color::new(1.0, 0.72, 0.22, 1.0),
+                &lines,
+                "TAKE A BREATH — PLAN YOUR NEXT LOOP",
+            );
+        }
+        GameScreen::LevelComplete => {
+            let lines = vec![
+                format!("Cleared: {}", world.level.name),
+                format!("Loops used this level: {}", world.level_loops_used),
+                format!("Active Echoes: {}", world.echoes.len()),
+            ];
+            let footer = if blink {
+                "PRESS [ENTER] FOR NEXT LEVEL"
+            } else {
+                ""
+            };
+            draw_modal_card(
+                "TIMELINE SYNCED",
+                "LEVEL COMPLETE",
+                Color::new(0.18, 1.0, 0.62, 1.0),
+                &lines,
+                footer,
+            );
+        }
+        GameScreen::AllComplete => {
+            let lines = vec![
+                "All 6 paradox vaults cleared!".to_string(),
+                format!("Total Loops Used: {}", world.total_loops_used),
+                format!("Laser Resets: {}", world.deaths),
+            ];
+            let footer = if blink {
+                "PRESS [ENTER] TO PLAY AGAIN"
+            } else {
+                ""
+            };
+            draw_modal_card(
+                "PARADOX MASTER",
+                "CAMPAIGN COMPLETE",
+                Color::new(0.86, 0.42, 1.0, 1.0),
+                &lines,
+                footer,
+            );
+        }
+    }
 }
