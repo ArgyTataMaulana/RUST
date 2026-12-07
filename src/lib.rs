@@ -5,6 +5,7 @@
 
 pub mod echo;
 pub mod input;
+pub mod level;
 pub mod math;
 pub mod mechanisms;
 pub mod player;
