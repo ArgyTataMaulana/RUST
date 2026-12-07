@@ -1,6 +1,8 @@
 use crate::echo::{Echo, FrameSample, Recording};
 use crate::input::InputState;
 use crate::level::Level;
+use crate::math::Rect;
+use crate::mechanisms::evaluate_mechanisms;
 use crate::player::Player;
 
 /// Fixed 60 Hz simulation timestep for deterministic echo playback.
@@ -90,9 +92,15 @@ impl GameWorld {
             echo.sync_to_tick(self.tick);
         }
 
+        // Evaluate pressure plates using echo + current player positions
+        self.refresh_mechanisms();
+
         // Move the live player against static tilemap walls
         self.player
             .move_and_collide(input, FIXED_DT, &self.level.map, &[]);
+
+        // Re-evaluate plates after live player movement so visuals match this tick
+        self.refresh_mechanisms();
 
         // Record player transform for future echo playback
         self.current_recording.push(FrameSample {
@@ -127,6 +135,28 @@ impl GameWorld {
         self.next_echo_id = 1;
         self.level_loops_used = 1;
         self.screen = GameScreen::Playing;
+        self.refresh_mechanisms();
+    }
+
+    /// Recomputes pressed state of all pressure plates across the live player
+    /// and every active ghost echo, updating linked doors, lasers, and portal.
+    pub fn refresh_mechanisms(&mut self) {
+        let mut actors: Vec<Rect> = Vec::with_capacity(self.echoes.len() + 1);
+        if self.player.alive {
+            actors.push(self.player.bounds());
+        }
+        for echo in &self.echoes {
+            if echo.active {
+                actors.push(echo.bounds());
+            }
+        }
+        evaluate_mechanisms(
+            &actors,
+            &mut self.level.plates,
+            &mut self.level.doors,
+            &mut self.level.lasers,
+            &mut self.level.portal,
+        );
     }
 
     /// Saves the current player run as a new ghost echo (evicting the oldest
