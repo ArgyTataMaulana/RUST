@@ -35,6 +35,9 @@ pub struct GameWorld {
     pub total_loops_used: usize,
     pub level_loops_used: usize,
     pub deaths: usize,
+    pub screen_shake: f32,
+    pub rewind_flash: f32,
+    pub death_flash: f32,
     pub elapsed_visual: f32,
 }
 
@@ -66,6 +69,9 @@ impl GameWorld {
         self.particles.clear();
         self.next_echo_id = 1;
         self.level_loops_used = 1;
+        self.screen_shake = 0.0;
+        self.rewind_flash = 0.0;
+        self.death_flash = 0.0;
         self.screen = GameScreen::Playing;
         self.refresh_mechanisms();
     }
@@ -106,6 +112,9 @@ impl GameWorld {
             total_loops_used: 1,
             level_loops_used: 1,
             deaths: 0,
+            screen_shake: 0.0,
+            rewind_flash: 0.0,
+            death_flash: 0.0,
             elapsed_visual: 0.0,
         }
     }
@@ -129,6 +138,9 @@ impl GameWorld {
     /// Advances the simulation by exactly one fixed 60 Hz tick.
     pub fn step(&mut self, input: InputState) {
         self.elapsed_visual += FIXED_DT;
+        self.screen_shake = (self.screen_shake - FIXED_DT * 28.0).max(0.0);
+        self.rewind_flash = (self.rewind_flash - FIXED_DT).max(0.0);
+        self.death_flash = (self.death_flash - FIXED_DT).max(0.0);
         self.particles.update(FIXED_DT);
         if self.screen != GameScreen::Playing {
             return;
@@ -243,6 +255,9 @@ impl GameWorld {
         self.particles.clear();
         self.next_echo_id = 1;
         self.level_loops_used = 1;
+        self.screen_shake = 0.0;
+        self.rewind_flash = 0.0;
+        self.death_flash = 0.0;
         self.screen = GameScreen::Playing;
         self.refresh_mechanisms();
     }
@@ -271,6 +286,8 @@ impl GameWorld {
     /// Saves the current player run as a new ghost echo (evicting the oldest
     /// when `max_echoes` is reached) and restarts the loop timer at tick 0.
     fn commit_recording_and_rewind(&mut self) {
+        self.rewind_flash = 0.24;
+        self.screen_shake = self.screen_shake.max(4.0);
         self.particles
             .spawn_burst(self.player.pos, 14, 130.0, 4.0, (0.55, 0.75, 1.0, 0.85));
         let finished = std::mem::replace(
@@ -300,6 +317,8 @@ impl GameWorld {
 
     /// Discards the failed run without removing existing echoes so laser deaths stay forgiving.
     fn on_player_killed(&mut self) {
+        self.death_flash = 0.35;
+        self.screen_shake = self.screen_shake.max(8.0);
         self.particles
             .spawn_burst(self.player.pos, 20, 175.0, 4.5, (1.0, 0.24, 0.36, 0.95));
         self.deaths += 1;

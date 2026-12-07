@@ -1,3 +1,5 @@
+use std::f32::consts::{FRAC_PI_2, TAU};
+
 use echo_loop::mechanisms::Channel;
 use echo_loop::tile::{TileKind, TileMap};
 use echo_loop::world::GameWorld;
@@ -315,14 +317,54 @@ pub fn draw_player(world: &GameWorld, ox: f32, oy: f32) {
     let vx = x + p.facing.x * 7.0;
     let vy = y + p.facing.y * 7.0;
     draw_circle(vx, vy, 3.2, BG_COLOR);
+
+    // Segmented circular loop countdown ring around the live player
+    let remaining = (1.0 - world.loop_progress()).clamp(0.0, 1.0);
+    let segments = 24;
+    let ring_r = half + 8.5;
+    let ring_col = if remaining < 0.25 {
+        Color::new(1.0, 0.28, 0.36, 0.92)
+    } else if remaining < 0.5 {
+        Color::new(1.0, 0.76, 0.22, 0.88)
+    } else {
+        Color::new(0.20, 0.94, 1.0, 0.78)
+    };
+    let lit = (remaining * segments as f32).ceil() as usize;
+    for i in 0..lit {
+        let a0 = -FRAC_PI_2 + (i as f32 / segments as f32) * TAU;
+        let a1 = -FRAC_PI_2 + ((i + 1) as f32 / segments as f32) * TAU;
+        draw_line(
+            x + a0.cos() * ring_r,
+            y + a0.sin() * ring_r,
+            x + a1.cos() * ring_r,
+            y + a1.sin() * ring_r,
+            2.2,
+            ring_col,
+        );
+    }
 }
 
 pub fn draw_world(world: &GameWorld) {
     clear_background(BG_COLOR);
-    let (ox, oy) = map_origin(&world.level.map);
+    let (base_ox, base_oy) = map_origin(&world.level.map);
+    let shake = world.screen_shake;
+    let t = world.elapsed_visual;
+    let ox = base_ox + (t * 95.0).sin() * shake;
+    let oy = base_oy + (t * 127.0).cos() * shake;
+
     draw_tilemap(world, ox, oy);
     draw_mechanisms(world, ox, oy);
     draw_particles(world, ox, oy);
     draw_echoes(world, ox, oy);
     draw_player(world, ox, oy);
+
+    // Subtle full-screen feedback flashes for time rewind & laser hazard hits
+    if world.rewind_flash > 0.0 {
+        let alpha = (world.rewind_flash / 0.24).clamp(0.0, 1.0) * 0.22;
+        draw_rectangle(0.0, 0.0, screen_width(), screen_height(), Color::new(0.25, 0.85, 1.0, alpha));
+    }
+    if world.death_flash > 0.0 {
+        let alpha = (world.death_flash / 0.35).clamp(0.0, 1.0) * 0.30;
+        draw_rectangle(0.0, 0.0, screen_width(), screen_height(), Color::new(1.0, 0.16, 0.28, alpha));
+    }
 }
