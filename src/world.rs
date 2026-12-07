@@ -1,6 +1,7 @@
 use crate::echo::{Echo, FrameSample, Recording};
 use crate::input::InputState;
 use crate::level::Level;
+use crate::levels::LEVELS;
 use crate::math::Rect;
 use crate::mechanisms::evaluate_mechanisms;
 use crate::player::Player;
@@ -36,6 +37,55 @@ pub struct GameWorld {
 }
 
 impl GameWorld {
+    /// Creates a new campaign starting on the title screen with Level 1 loaded.
+    pub fn new() -> Self {
+        let level = Level::from_def(&LEVELS[0]).expect("built-in level 0 must be valid");
+        let mut world = Self::from_level(level, 0);
+        world.screen = GameScreen::Title;
+        world
+    }
+
+    pub fn level_count() -> usize {
+        LEVELS.len()
+    }
+
+    pub fn load_level(&mut self, idx: usize) {
+        let clamped = idx % LEVELS.len();
+        let level = Level::from_def(&LEVELS[clamped]).expect("built-in level must be valid");
+        let max_ticks = (level.loop_duration / FIXED_DT).round().max(1.0) as usize;
+        let spawn = level.spawn;
+        self.current_level_idx = clamped;
+        self.level = level;
+        self.tick = 0;
+        self.max_ticks = max_ticks;
+        self.player = Player::new(spawn);
+        self.current_recording = Recording::with_capacity(max_ticks);
+        self.echoes.clear();
+        self.next_echo_id = 1;
+        self.level_loops_used = 1;
+        self.screen = GameScreen::Playing;
+        self.refresh_mechanisms();
+    }
+
+    pub fn next_level(&mut self) {
+        if self.current_level_idx + 1 < LEVELS.len() {
+            self.load_level(self.current_level_idx + 1);
+        } else {
+            self.total_loops_used = 1;
+            self.deaths = 0;
+            self.load_level(0);
+        }
+    }
+
+    pub fn prev_level(&mut self) {
+        let prev = if self.current_level_idx == 0 {
+            LEVELS.len() - 1
+        } else {
+            self.current_level_idx - 1
+        };
+        self.load_level(prev);
+    }
+
     pub fn from_level(level: Level, level_idx: usize) -> Self {
         let max_ticks = (level.loop_duration / FIXED_DT).round().max(1.0) as usize;
         let spawn = level.spawn;
@@ -122,7 +172,11 @@ impl GameWorld {
 
         // Check exit portal victory condition
         if self.level.portal.reached_by(player_bounds) {
-            self.screen = GameScreen::LevelComplete;
+            self.screen = if self.current_level_idx + 1 >= LEVELS.len() {
+                GameScreen::AllComplete
+            } else {
+                GameScreen::LevelComplete
+            };
             return;
         }
 
