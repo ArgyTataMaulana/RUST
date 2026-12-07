@@ -79,8 +79,169 @@ pub fn draw_tilemap(world: &GameWorld, ox: f32, oy: f32) {
     draw_circle(sx, sy, 4.0, Color::new(0.2, 0.92, 1.0, 0.45));
 }
 
+fn draw_dashed_line(x1: f32, y1: f32, x2: f32, y2: f32, dash: f32, gap: f32, thickness: f32, color: Color) {
+    let dx = x2 - x1;
+    let dy = y2 - y1;
+    let dist = (dx * dx + dy * dy).sqrt();
+    if dist < 1.0 {
+        return;
+    }
+    let ux = dx / dist;
+    let uy = dy / dist;
+    let mut t = 0.0;
+    while t < dist {
+        let end = (t + dash).min(dist);
+        draw_line(
+            x1 + ux * t,
+            y1 + uy * t,
+            x1 + ux * end,
+            y1 + uy * end,
+            thickness,
+            color,
+        );
+        t += dash + gap;
+    }
+}
+
+/// Draws faint dashed channel wiring, pressure plates, doors, laser gates, and exit portal.
+pub fn draw_mechanisms(world: &GameWorld, ox: f32, oy: f32) {
+    let lvl = &world.level;
+    let t = world.elapsed_visual;
+
+    // 1. Subtle channel link lines from each plate to its linked doors & lasers
+    for plate in &lvl.plates {
+        let base = channel_color(plate.channel);
+        let alpha = if plate.pressed { 0.42 } else { 0.14 };
+        let wire_col = Color::new(base.r, base.g, base.b, alpha);
+        let pc = plate.rect.center();
+
+        for door in &lvl.doors {
+            if door.channel == plate.channel {
+                let dc = door.rect.center();
+                draw_dashed_line(ox + pc.x, oy + pc.y, ox + dc.x, oy + dc.y, 7.0, 6.0, 1.5, wire_col);
+            }
+        }
+        for laser in &lvl.lasers {
+            if laser.channel == plate.channel {
+                let lc = laser.rect.center();
+                draw_dashed_line(ox + pc.x, oy + pc.y, ox + lc.x, oy + lc.y, 6.0, 7.0, 1.5, wire_col);
+            }
+        }
+    }
+
+    // 2. Pressure plates
+    for plate in &lvl.plates {
+        let c = channel_color(plate.channel);
+        let r = plate.rect;
+        let x = ox + r.x;
+        let y = oy + r.y;
+
+        if plate.pressed {
+            draw_rectangle(x - 3.0, y - 3.0, r.w + 6.0, r.h + 6.0, Color::new(c.r, c.g, c.b, 0.25));
+            draw_rectangle(x, y, r.w, r.h, Color::new(c.r, c.g, c.b, 0.78));
+            draw_rectangle_lines(x, y, r.w, r.h, 2.5, WHITE);
+        } else {
+            draw_rectangle(x, y, r.w, r.h, Color::new(c.r, c.g, c.b, 0.16));
+            draw_rectangle_lines(x, y, r.w, r.h, 2.0, c);
+        }
+
+        let lbl = channel_label(plate.channel);
+        let text_col = if plate.pressed { BG_COLOR } else { c };
+        draw_text(lbl, x + r.w * 0.5 - 5.0, y + r.h * 0.5 + 6.0, 20.0, text_col);
+    }
+
+    // 3. Doors
+    for door in &lvl.doors {
+        let c = channel_color(door.channel);
+        let r = door.rect;
+        let x = ox + r.x;
+        let y = oy + r.y;
+
+        if door.is_open {
+            draw_rectangle(x + 2.0, y + 2.0, r.w - 4.0, r.h - 4.0, Color::new(c.r, c.g, c.b, 0.08));
+            draw_rectangle_lines(
+                x + 3.0,
+                y + 3.0,
+                r.w - 6.0,
+                r.h - 6.0,
+                1.5,
+                Color::new(c.r, c.g, c.b, 0.45),
+            );
+        } else {
+            draw_rectangle(x, y, r.w, r.h, Color::new(c.r * 0.45, c.g * 0.45, c.b * 0.45, 0.95));
+            draw_rectangle(x + 6.0, y + 6.0, r.w - 12.0, r.h - 12.0, Color::new(c.r, c.g, c.b, 0.40));
+            draw_rectangle_lines(x + 1.0, y + 1.0, r.w - 2.0, r.h - 2.0, 2.5, c);
+            draw_text(
+                channel_label(door.channel),
+                x + r.w * 0.5 - 6.0,
+                y + r.h * 0.5 + 7.0,
+                22.0,
+                WHITE,
+            );
+        }
+    }
+
+    // 4. Laser gates
+    for laser in &lvl.lasers {
+        let ch_col = channel_color(laser.channel);
+        let r = laser.rect;
+        let x = ox + r.x;
+        let y = oy + r.y;
+
+        if laser.is_active {
+            let flicker = 0.72 + (t * 24.0 + x * 0.1).sin().abs() * 0.28;
+            draw_rectangle(x, y, r.w, r.h, Color::new(1.0, 0.12, 0.26, 0.28 * flicker));
+            // Vertical & horizontal energy beams
+            let cx = x + r.w * 0.5;
+            let cy = y + r.h * 0.5;
+            draw_line(cx, y, cx, y + r.h, 5.0, Color::new(1.0, 0.18, 0.30, 0.92 * flicker));
+            draw_line(cx, y, cx, y + r.h, 2.0, Color::new(1.0, 0.85, 0.88, flicker));
+            draw_line(x + 4.0, cy, x + r.w - 4.0, cy, 2.0, Color::new(1.0, 0.25, 0.35, 0.65));
+            // Channel emitter caps
+            draw_rectangle(x + 12.0, y - 3.0, r.w - 24.0, 6.0, ch_col);
+            draw_rectangle(x + 12.0, y + r.h - 3.0, r.w - 24.0, 6.0, ch_col);
+        } else {
+            draw_rectangle(x + 12.0, y - 3.0, r.w - 24.0, 5.0, Color::new(ch_col.r, ch_col.g, ch_col.b, 0.45));
+            draw_rectangle(
+                x + 12.0,
+                y + r.h - 2.0,
+                r.w - 24.0,
+                5.0,
+                Color::new(ch_col.r, ch_col.g, ch_col.b, 0.45),
+            );
+            draw_dashed_line(
+                x + r.w * 0.5,
+                y + 4.0,
+                x + r.w * 0.5,
+                y + r.h - 4.0,
+                4.0,
+                6.0,
+                1.0,
+                Color::new(0.4, 0.9, 0.7, 0.28),
+            );
+        }
+    }
+
+    // 5. Animated exit portal
+    let pc = lvl.portal.rect.center();
+    let px = ox + pc.x;
+    let py = oy + pc.y;
+    let portal_col = if lvl.portal.unlocked {
+        Color::new(0.18, 1.0, 0.62, 1.0)
+    } else {
+        Color::new(0.45, 0.48, 0.58, 0.7)
+    };
+    let outer = 19.0 + (t * 4.5).sin() * 2.5;
+    let inner = 11.0 + (t * 6.0 + 1.4).cos() * 2.0;
+    draw_circle(px, py, outer + 5.0, Color::new(portal_col.r, portal_col.g, portal_col.b, 0.16));
+    draw_circle_lines(px, py, outer, 2.5, portal_col);
+    draw_circle_lines(px, py, inner, 2.0, WHITE);
+    draw_circle(px, py, 5.0, portal_col);
+}
+
 pub fn draw_world(world: &GameWorld) {
     clear_background(BG_COLOR);
     let (ox, oy) = map_origin(&world.level.map);
     draw_tilemap(world, ox, oy);
+    draw_mechanisms(world, ox, oy);
 }
