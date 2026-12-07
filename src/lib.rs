@@ -3,6 +3,7 @@
 //! All game logic is intentionally decoupled from rendering so it can be
 //! tested deterministically without creating a window.
 
+pub mod echo;
 pub mod input;
 pub mod math;
 pub mod player;
