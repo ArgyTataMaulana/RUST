@@ -91,3 +91,101 @@ pub fn is_channel_active(plates: &[PressurePlate], channel: Channel) -> bool {
     }
     found
 }
+
+/// Goal tile that completes the level when reached by the live player while unlocked.
+#[derive(Debug, Clone)]
+pub struct ExitPortal {
+    pub rect: Rect,
+    pub required_channel: Option<Channel>,
+    pub unlocked: bool,
+}
+
+impl ExitPortal {
+    pub fn new(tile_rect: Rect, required_channel: Option<Channel>) -> Self {
+        let inset = 8.0;
+        Self {
+            rect: Rect::new(
+                tile_rect.x + inset,
+                tile_rect.y + inset,
+                tile_rect.w - inset * 2.0,
+                tile_rect.h - inset * 2.0,
+            ),
+            required_channel,
+            unlocked: required_channel.is_none(),
+        }
+    }
+
+    pub fn update(&mut self, plates: &[PressurePlate]) {
+        self.unlocked = match self.required_channel {
+            Some(ch) => is_channel_active(plates, ch),
+            None => true,
+        };
+    }
+
+    pub fn reached_by(&self, player_bounds: Rect) -> bool {
+        self.unlocked && self.rect.overlaps(player_bounds)
+    }
+}
+
+/// Evaluates every pressure plate against a list of actor bounding boxes, then
+/// refreshes all linked doors, laser gates, and the exit portal.
+pub fn evaluate_mechanisms(
+    actor_bounds: &[Rect],
+    plates: &mut [PressurePlate],
+    doors: &mut [Door],
+    lasers: &mut [LaserGate],
+    portal: &mut ExitPortal,
+) {
+    for plate in plates.iter_mut() {
+        plate.pressed = actor_bounds.iter().any(|b| plate.rect.overlaps(*b));
+    }
+    for door in doors.iter_mut() {
+        door.is_open = is_channel_active(plates, door.channel);
+    }
+    for laser in lasers.iter_mut() {
+        laser.update(plates);
+    }
+    portal.update(plates);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn channel_requires_all_plates_to_be_pressed() {
+        let mut plates = vec![
+            PressurePlate::new(Rect::new(0.0, 0.0, 48.0, 48.0), Channel(0)),
+            PressurePlate::new(Rect::new(48.0, 0.0, 48.0, 48.0), Channel(0)),
+        ];
+        plates[0].pressed = true;
+        assert!(!is_channel_active(&plates, Channel(0)));
+
+        plates[1].pressed = true;
+        assert!(is_channel_active(&plates, Channel(0)));
+    }
+
+    #[test]
+    fn evaluate_opens_door_and_disables_laser() {
+        let mut plates = vec![PressurePlate::new(
+            Rect::new(0.0, 0.0, 48.0, 48.0),
+            Channel(1),
+        )];
+        let mut doors = vec![Door::new(Rect::new(96.0, 0.0, 48.0, 48.0), Channel(1))];
+        let mut lasers = vec![LaserGate::new(Rect::new(144.0, 0.0, 48.0, 48.0), Channel(1))];
+        let mut portal = ExitPortal::new(Rect::new(192.0, 0.0, 48.0, 48.0), None);
+
+        // No actor on plate
+        evaluate_mechanisms(&[], &mut plates, &mut doors, &mut lasers, &mut portal);
+        assert!(!doors[0].is_open);
+        assert!(lasers[0].is_active);
+        assert!(portal.unlocked);
+
+        // Actor overlaps plate
+        let actor = Rect::new(10.0, 10.0, 28.0, 28.0);
+        evaluate_mechanisms(&[actor], &mut plates, &mut doors, &mut lasers, &mut portal);
+        assert!(doors[0].is_open);
+        assert!(!lasers[0].is_active);
+        assert!(!lasers[0].hits(Rect::new(150.0, 10.0, 28.0, 28.0)));
+    }
+}
