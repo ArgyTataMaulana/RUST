@@ -3,3 +3,6 @@ name = "echo-loop"
 version = "0.1.0"
 edition = "2021"
 description = "A 2D top-down time-clone puzzle-action game written in Rust."
+
+[dependencies]
+macroquad = "0.4"
