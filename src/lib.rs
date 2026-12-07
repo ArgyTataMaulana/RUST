@@ -6,5 +6,6 @@
 pub mod echo;
 pub mod input;
 pub mod math;
+pub mod mechanisms;
 pub mod player;
 pub mod tile;
