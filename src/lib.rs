@@ -10,3 +10,4 @@ pub mod math;
 pub mod mechanisms;
 pub mod player;
 pub mod tile;
+pub mod world;
